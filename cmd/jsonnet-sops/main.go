@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -18,6 +19,7 @@ import (
 func main() {
 	flag.Parse()
 	jsonnetFileName := flag.Arg(0)
+	outputFormat := flag.String("output", "yaml", "output format (yaml/json)")
 	if jsonnetFileName == "" {
 		fmt.Println(errors.New("file name is required"))
 		os.Exit(1)
@@ -38,7 +40,7 @@ func main() {
 			case "JSON":
 				err = json.Unmarshal(result, &object)
 			default:
-				return nil, errors.New(fmt.Sprintf("unsupported format: %s", format))
+				return nil, errors.New(fmt.Sprintf("unsupported secrets format: %s", format))
 			}
 			if err != nil {
 				return nil, err
@@ -66,5 +68,65 @@ func main() {
 		fmt.Println(err)
 		os.Exit(1)
 	}
-	fmt.Println(result)
+
+	var documents []map[string]any
+
+	if err := json.Unmarshal([]byte(result), &documents); err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	encoder, err := NewStreamEncoder(*outputFormat)
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+
+	for _, document := range documents {
+		if err := encoder.Write(document); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+	}
+	fmt.Print(encoder.String())
+}
+
+type DocumentEncoder interface {
+	Encode(document any) (err error)
+}
+
+type Encoder struct {
+	buffer  *bytes.Buffer
+	encoder DocumentEncoder
+}
+
+func NewStreamEncoder(format string) (*Encoder, error) {
+	encoder := Encoder{
+		buffer: bytes.NewBuffer(nil),
+	}
+
+	switch strings.ToUpper(format) {
+	case "YAML":
+		encoder.encoder = yaml.NewEncoder(encoder.buffer)
+	case "JSON":
+		enc := json.NewEncoder(encoder.buffer)
+		enc.SetIndent("", "    ")
+		encoder.encoder = enc
+	default:
+		fmt.Println(errors.New(fmt.Sprintf("unsupported encoder format: %s", format)))
+		os.Exit(1)
+	}
+	return &encoder, nil
+}
+
+func (e *Encoder) Write(object any) error {
+	_, err := e.buffer.WriteString("---\n")
+	if err != nil {
+		return err
+	}
+	return e.encoder.Encode(object)
+}
+
+func (e *Encoder) String() string {
+	return e.buffer.String()
 }
