@@ -17,9 +17,9 @@ import (
 )
 
 func main() {
+	outputInYaml := flag.Bool("yaml", false, "output in yaml")
 	flag.Parse()
 	jsonnetFileName := flag.Arg(0)
-	outputFormat := flag.String("output", "json", "output format (yaml/json)")
 	if jsonnetFileName == "" {
 		fmt.Println(errors.New("file name is required"))
 		os.Exit(1)
@@ -76,7 +76,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	encoder, err := NewStreamEncoder(*outputFormat)
+	encoder, err := NewStreamEncoder(*outputInYaml)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -101,23 +101,20 @@ type Encoder struct {
 	json    bool
 }
 
-func NewStreamEncoder(format string) (*Encoder, error) {
+func NewStreamEncoder(inYaml bool) (*Encoder, error) {
 	encoder := Encoder{
 		buffer: bytes.NewBuffer(nil),
 		json:   false,
 	}
 
-	switch strings.ToUpper(format) {
-	case "YAML":
+	if inYaml {
 		encoder.encoder = yaml.NewEncoder(encoder.buffer)
-	case "JSON":
+	} else {
 		enc := json.NewEncoder(encoder.buffer)
 		enc.SetIndent("", "    ")
 		encoder.json = true
 		encoder.encoder = enc
-	default:
-		fmt.Println(errors.New(fmt.Sprintf("unsupported encoder format: %s", format)))
-		os.Exit(1)
+
 	}
 	return &encoder, nil
 }
