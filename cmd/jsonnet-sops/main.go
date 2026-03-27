@@ -19,7 +19,7 @@ import (
 func main() {
 	flag.Parse()
 	jsonnetFileName := flag.Arg(0)
-	outputFormat := flag.String("output", "yaml", "output format (yaml/json)")
+	outputFormat := flag.String("output", "json", "output format (yaml/json)")
 	if jsonnetFileName == "" {
 		fmt.Println(errors.New("file name is required"))
 		os.Exit(1)
@@ -98,11 +98,13 @@ type DocumentEncoder interface {
 type Encoder struct {
 	buffer  *bytes.Buffer
 	encoder DocumentEncoder
+	json    bool
 }
 
 func NewStreamEncoder(format string) (*Encoder, error) {
 	encoder := Encoder{
 		buffer: bytes.NewBuffer(nil),
+		json:   false,
 	}
 
 	switch strings.ToUpper(format) {
@@ -111,6 +113,7 @@ func NewStreamEncoder(format string) (*Encoder, error) {
 	case "JSON":
 		enc := json.NewEncoder(encoder.buffer)
 		enc.SetIndent("", "    ")
+		encoder.json = true
 		encoder.encoder = enc
 	default:
 		fmt.Println(errors.New(fmt.Sprintf("unsupported encoder format: %s", format)))
@@ -120,9 +123,11 @@ func NewStreamEncoder(format string) (*Encoder, error) {
 }
 
 func (e *Encoder) Write(object any) error {
-	_, err := e.buffer.WriteString("---\n")
-	if err != nil {
-		return err
+	if e.json {
+		_, err := e.buffer.WriteString("---\n")
+		if err != nil {
+			return err
+		}
 	}
 	return e.encoder.Encode(object)
 }
